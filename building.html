@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample Heights: choose your flat</title>
+<style>
+:root{--bg:#eef2f1;--ink:#17302c;--card:#fff;--line:#c5d3cf;--accent:#b4532a}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+.wrap{max-width:720px;margin:auto;padding:32px 18px}
+h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.2}
+h1{font-size:2.6rem;margin:0}
+.floor{display:grid;grid-template-columns:2.5rem repeat(4,1fr);gap:6px;margin-bottom:6px;align-items:center}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;padding:10px 4px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+button:disabled{opacity:.4;cursor:default;text-decoration:line-through}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;background:var(--card);padding:18px;border-radius:6px}
+dt{opacity:.7}dd{margin:0}
+.btn{display:inline-block;background:var(--accent);color:#fff;border:0;padding:12px 20px;text-decoration:none}
+#tour{position:relative}
+#stage{position:sticky;top:0;height:100vh;overflow:hidden;background:#222}
+.room{position:absolute;inset:0;opacity:0}
+.room svg,.room img{width:100%;height:100%;object-fit:cover}
+#caption{position:absolute;left:16px;right:16px;bottom:24px;max-width:26rem;background:#fffffff0;color:#17302c;padding:14px 18px;border-radius:6px}
+#caption h2{margin:0}
+table{border-collapse:collapse;width:100%}td{border-bottom:1px solid var(--line);padding:8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sample Heights</h1>
+  <p>Choose a flat, then scroll to walk through it. This is a demo: the building, prices and places are made up.</p>
+  <div id="building"></div>
+  <h2 id="title"></h2>
+  <dl id="info"></dl>
+  <p>Scroll down to start the tour.</p>
+</div>
+<div id="tour"><div id="stage"><div id="rooms"></div><div id="caption"></div></div></div>
+<div class="wrap">
+  <h2>Around the building</h2>
+  <table id="around"></table>
+  <h2>Interested in this flat?</h2>
+  <a class="btn" id="enquire" href="#enquire">Enquire on WhatsApp</a>
+  <p id="note"></p>
+</div>
+<script>
+// EDIT THIS PART for a real building
+const PHONE = ''; // WhatsApp number with country code, e.g. 91XXXXXXXXXX
+const SOLD = ['102','203','404','501'];
+const AROUND = [['School','600 m'],['Hospital','1.2 km'],['Market','400 m'],['Bus stop','200 m'],['Railway station','2.5 km'],['Garden','300 m']];
+const TYPES = {
+  '2BHK': {area:720, price:68, rooms:['Living room','Kitchen','Master bedroom','Second bedroom','Bathroom','Balcony']},
+  '1BHK': {area:460, price:45, rooms:['Living room','Kitchen','Bedroom','Bathroom','Balcony']}
+};
+const FACING = ['East','North','West','South'];
+const PHOTOS = {}; // real photos: {'101': {'Kitchen': 'photos/101-kitchen.jpg'}}
+
+const $ = id => document.getElementById(id);
+const box = (x,y,w,h,c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${c}"/>`;
+const view = (x,y,w,h) => box(x,y,w,h,'#a9d4e8') + box(x,y+h*.68,w,h*.32,'#6f9a6a') + box(x+w/2-.4,y,.8,h,'#fff');
+const ART = {
+  living: view(34,30,32,22) + box(30,58,40,13,'#b4532a') + box(32,52,36,9,'#c96a40') + box(40,76,20,6,'#5b4334'),
+  kitchen: box(26,30,48,11,'#4f6f68') + view(40,45,20,11) + box(24,59,52,15,'#e9e2d4') + box(24,58,52,2,'#4b4b4b') + box(65,38,10,36,'#cfd6d8'),
+  bed: view(36,29,28,18) + box(33,48,34,14,'#6b4a36') + box(30,60,40,20,'#f4f1ea') + box(30,68,40,12,'#4f6f8f') + box(34,56,13,6,'#fff') + box(53,56,13,6,'#fff'),
+  bath: box(28,28,22,26,'#cfe3ea') + box(29,56,20,5,'#fff') + box(37,61,4,16,'#fff') + box(58,30,1.5,44,'#777') + box(52,30,12,2,'#777') + box(60,64,14,12,'#fff'),
+  balcony: view(22,24,56,46) + Array.from({length:12},(_,i)=>box(23+i*5,55,1,17,'#333')).join('') + box(22,54,56,2,'#333') + box(27,66,7,9,'#a4552f') + box(28,58,5,9,'#3f7a4a')
+};
+const kind = n => n.includes('bed') || n.includes('Bed') ? 'bed' : n.startsWith('Living') ? 'living' : n.startsWith('Kit') ? 'kitchen' : n.startsWith('Bath') ? 'bath' : 'balcony';
+const draw = n => `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path d="M0 0H100L78 24H22Z" fill="#f7f5f0"/><path d="M0 100L22 70H78L100 100Z" fill="#c29a70"/><path d="M0 0L22 24V70L0 100Z" fill="#d8d0c2"/><path d="M100 0L78 24V70L100 100Z" fill="#cdc4b4"/>${box(22,24,56,46,'#e8e1d3')}${ART[kind(n)]}</svg>`;
+
+let flat;
+function select(no) {
+  const floor = +no[0], unit = +no.slice(1), type = unit % 2 ? '2BHK' : '1BHK', t = TYPES[type];
+  flat = {no, type, rooms:t.rooms};
+  document.querySelectorAll('[data-no]').forEach(b => b.setAttribute('aria-pressed', b.dataset.no === no));
+  $('title').textContent = 'Flat ' + no;
+  $('info').innerHTML = Object.entries({Type:type, Floor:floor, 'Carpet area':t.area+' sq ft', Facing:FACING[unit-1], Price:'₹'+(t.price+floor)+' lakh (sample)', Status:'Available'}).map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('rooms').innerHTML = t.rooms.map(n => `<div class="room">${PHOTOS[no]?.[n] ? `<img src="${PHOTOS[no][n]}" alt="${n}">` : draw(n)}</div>`).join('');
+  $('tour').style.height = (t.rooms.length + 1) * 100 + 'vh';
+  update();
+}
+function update() {
+  const tour = $('tour'), n = flat.rooms.length;
+  const p = Math.min(Math.max(-tour.getBoundingClientRect().top / (tour.offsetHeight - innerHeight), 0), .999) * n;
+  const i = Math.floor(p), f = p - i;
+  [...$('rooms').children].forEach((el, k) => {
+    const fade = Math.max(0, (f - .7) / .3);
+    el.style.opacity = k === i ? 1 : k === i + 1 ? fade : 0;
+    el.style.transform = `scale(${k === i ? 1 + f * .35 : 1})`;
+    el.style.zIndex = k === i + 1 ? 1 : 0;
+  });
+  $('caption').style.zIndex = 2;
+  $('caption').innerHTML = `<h2>${flat.rooms[i]}</h2>Flat ${flat.no}, room ${i+1} of ${n}`;
+}
+for (let fl = 6; fl >= 1; fl--) {
+  const row = document.createElement('div');
+  row.className = 'floor';
+  row.innerHTML = `<span>F${fl}</span>` + [1,2,3,4].map(u => { const no = fl+'0'+u; return `<button data-no="${no}" ${SOLD.includes(no)?'disabled':''}>${no}</button>`; }).join('');
+  $('building').append(row);
+}
+$('building').onclick = e => { if (e.target.dataset.no) select(e.target.dataset.no); };
+$('around').innerHTML = AROUND.map(([a,b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+$('enquire').onclick = e => {
+  e.preventDefault();
+  if (!PHONE) $('note').textContent = 'Add your phone number in the file to turn on enquiries.';
+  else open(`https://wa.me/${PHONE}?text=${encodeURIComponent('I am interested in flat ' + flat.no)}`);
+};
+addEventListener('scroll', update, {passive:true});
+select('101');
+</script>
+</body>
+</html>
